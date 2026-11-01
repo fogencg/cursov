@@ -338,7 +338,7 @@ namespace pvz {
                 case 0: exit = true; break;
                 }
             } catch (const pvzException& error) { std::cout << "\nошибка: " << error.what() << '\n'; }
-            if (!exit) pauseConsole();
+          
         }
     }
 
@@ -377,7 +377,7 @@ namespace pvz {
                 case 0: exit = true; break;
                 }
             } catch (const pvzException& error) { std::cout << "\nошибка: " << error.what() << '\n'; }
-            if (!exit) pauseConsole();
+            
         }
     }
 
@@ -392,15 +392,19 @@ namespace pvz {
 
             try {
                 if (authorize()) {
+
+                    clearConsole();
+
                     if (currentUser->getRole() == "administrator") adminMenu();
                     else operatorMenu();
+
                 }
             } catch (const AuthorizationException& error) {
                 std::cout << "\n" << error.what() << "\n";
-                pauseConsole();
+                
             } catch (const pvzException& error) {
                 std::cout << "\nошибка: " << error.what() << "\n";
-                pauseConsole();
+               
             }
             currentUser.reset();
         }

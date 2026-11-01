@@ -3,6 +3,7 @@
 #include <sstream>
 #include <ctime>
 #include <iomanip>
+#include <cstdlib>
 
 namespace pvz {
     // fnv-1a используется только как учебный пример хэширования паролей.
@@ -97,9 +98,7 @@ namespace pvz {
         return result;
     }
 
-    void pauseConsole() {
-        std::cout << "\nнажмите enter для продолжения...";
-        std::string temp;
-        std::getline(std::cin, temp);
+    void clearConsole() {
+        system("cls");
     }
 }

@@ -10,5 +10,5 @@ namespace pvz {
     bool readYesNo(const std::string& prompt);
     std::string currentDateTime();
     std::string cleanField(const std::string& value);
-    void pauseConsole();
+    void clearConsole();
 }
