@@ -1,0 +1,409 @@
+#include "application.h"
+#include "utils.h"
+#include "exceptions.h"
+#include <iostream>
+#include <iomanip>
+#include <fstream>
+#include <sstream>
+#include <algorithm>
+
+namespace pvz {
+    Application::Application()
+        : usersFile("data/users.txt"), ordersFile("data/orders.txt"),
+          reportsFile("data/reports.txt") {
+        OrderFile::load(ordersFile, orders);
+        loadUsers();
+        if (users.empty()) createDefaultAdmin();
+    }
+
+    void Application::loadUsers() {
+        std::ifstream file(usersFile.c_str());
+        if (!file.is_open()) return;
+
+        std::string line;
+        while (std::getline(file, line)) {
+            std::stringstream ss(line);
+            std::string idText, login, hash, name, role;
+            if (!std::getline(ss, idText, '|')) continue;
+            if (!std::getline(ss, login, '|')) continue;
+            if (!std::getline(ss, hash, '|')) continue;
+            if (!std::getline(ss, name, '|')) continue;
+            if (!std::getline(ss, role)) continue;
+
+            try {
+                int id = std::stoi(idText);
+                if (role == "administrator")
+                    users.push_back(std::shared_ptr<User>(new Administrator(id, login, hash, name)));
+                else if (role == "senior_operator")
+                    users.push_back(std::shared_ptr<User>(new SeniorOperator(id, login, hash, name)));
+                else
+                    users.push_back(std::shared_ptr<User>(new Operator(id, login, hash, name)));
+            } catch (...) {
+                continue;
+            }
+        }
+        if (file.bad()) throw FileException("ошибка чтения файла пользователей");
+    }
+
+    void Application::saveUsers() const {
+        std::ofstream file(usersFile.c_str());
+        if (!file.is_open()) throw FileException("не удалось сохранить пользователей");
+
+        for (const std::shared_ptr<User>& user : users) {
+            const Employee* employee = dynamic_cast<const Employee*>(user.get());
+            std::string name = employee ? cleanField(employee->getFullName()) : "";
+            file << user->getId() << '|' << cleanField(user->getLogin()) << '|'
+                 << user->getPasswordHash() << '|' << name << '|' << user->getRole() << '\n';
+        }
+        if (!file.good()) throw FileException("ошибка записи пользователей");
+    }
+
+    void Application::createDefaultAdmin() {
+        users.push_back(std::shared_ptr<User>(
+            new Administrator(1, "admin", hashPassword("admin123"), "главный администратор")));
+        saveUsers();
+    }
+
+    int Application::nextOrderId() const {
+        int maxId = 0;
+        for (const Order& order : orders.getAll()) if (order.getId() > maxId) maxId = order.getId();
+        return maxId + 1;
+    }
+
+    int Application::nextUserId() const {
+        int maxId = 0;
+        for (const std::shared_ptr<User>& user : users) if (user->getId() > maxId) maxId = user->getId();
+        return maxId + 1;
+    }
+
+    bool Application::authorize() {
+        std::cout << "\nвход в систему\n";
+        std::string login = readLine("логин: ");
+        std::string password = readLine("пароль: ");
+
+        for (const std::shared_ptr<User>& user : users) {
+            if (user->getLogin() == login && user->checkPassword(password)) {
+                currentUser = user;
+                std::cout << "\nавторизация выполнена. роль: " << user->getRole() << "\n";
+                user->showPermissions();
+                return true;
+            }
+        }
+        throw AuthorizationException("неверный логин или пароль");
+    }
+
+    void Application::showOrders() const {
+        std::cout << "\nсписок заказов\n";
+        std::cout << std::left << std::setw(5) << "id" << "|"
+                  << std::setw(20) << "клиент" << "|"
+                  << std::setw(15) << "телефон" << "|"
+                  << std::setw(20) << "товар" << "|"
+                  << std::setw(10) << "стоимость" << "|"
+                  << std::setw(18) << "статус" << "|"
+                  << "дата\n";
+        std::cout << "-----+--------------------+---------------+--------------------+----------+------------------+----------------\n";
+        for (const Order& order : orders.getAll()) {
+            std::cout << std::left << std::setw(5) << order.getId() << "|"
+                      << std::setw(20) << order.getCustomer().substr(0, 19) << "|"
+                      << std::setw(15) << order.getPhone().substr(0, 14) << "|"
+                      << std::setw(20) << order.getProduct().substr(0, 19) << "|"
+                      << std::setw(10) << std::fixed << std::setprecision(2) << order.getPrice() << "|"
+                      << std::setw(18) << order.getStatus().substr(0, 17) << "|"
+                      << order.getDateAdded() << '\n';
+        }
+        if (orders.empty()) std::cout << "заказов пока нет\n";
+    }
+
+    void Application::addOrder() {
+        std::cout << "\nдобавление заказа\n";
+        std::string customer = cleanField(readLine("фио клиента: "));
+        std::string phone = cleanField(readLine("номер телефона: "));
+        std::string product = cleanField(readLine("наименование товара: "));
+        double price = readDouble("стоимость заказа: ", 0.0, 100000000.0);
+        orders.add(Order(nextOrderId(), customer, phone, product, price, "ожидает выдачи", currentDateTime()));
+        OrderFile::save(ordersFile, orders);
+        std::cout << "\nзаказ успешно добавлен\n";
+    }
+
+    void Application::editOrder() {
+        int id = readInt("введите id заказа: ", 1, 1000000000);
+        Order* order = orders.findById(id);
+        if (!order) { std::cout << "\nзаказ не найден\n"; return; }
+
+        while (true) {
+            std::cout << "\nредактирование заказа №" << id << "\n"
+                      << "1. изменить фио клиента\n"
+                      << "2. изменить телефон\n"
+                      << "3. изменить товар\n"
+                      << "4. изменить стоимость\n"
+                      << "5. изменить статус\n"
+                      << "0. завершить редактирование\n";
+            int choice = readInt("выберите поле: ", 0, 5);
+            if (choice == 0) break;
+            if (choice == 1) order->setCustomer(cleanField(readLine("новое фио: ")));
+            else if (choice == 2) order->setPhone(cleanField(readLine("новый телефон: ")));
+            else if (choice == 3) order->setProduct(cleanField(readLine("новое наименование товара: ")));
+            else if (choice == 4) order->setPrice(readDouble("новая стоимость: ", 0.0, 100000000.0));
+            else if (choice == 5) {
+                std::cout << "1. ожидает выдачи\n2. выдан\n3. возвращен\n";
+                int status = readInt("выберите статус: ", 1, 3);
+                if (status == 1) order->setStatus("ожидает выдачи");
+                else if (status == 2) order->setStatus("выдан");
+                else order->setStatus("возвращен");
+            }
+        }
+        OrderFile::save(ordersFile, orders);
+        std::cout << "\nизменения сохранены\n";
+    }
+
+    void Application::deleteOrder() {
+        int id = readInt("введите id заказа для удаления: ", 1, 1000000000);
+        Order* order = orders.findById(id);
+        if (!order) { std::cout << "\nзаказ не найден\n"; return; }
+        if (readYesNo("удалить выбранный заказ?")) {
+            orders.removeById(id);
+            OrderFile::save(ordersFile, orders);
+            std::cout << "\nзаказ удален\n";
+        }
+    }
+
+    void Application::searchOrders() const {
+        std::string query = readLine("введите id, фио, телефон или товар для поиска: ");
+        bool found = false;
+        for (const Order& order : orders.getAll()) {
+            std::ostringstream idText;
+            idText << order.getId();
+            if (idText.str() == query || order.getCustomer().find(query) != std::string::npos ||
+                order.getPhone().find(query) != std::string::npos ||
+                order.getProduct().find(query) != std::string::npos) {
+                std::cout << "id: " << order.getId() << ", клиент: " << order.getCustomer()
+                          << ", телефон: " << order.getPhone() << ", товар: " << order.getProduct()
+                          << ", стоимость: " << order.getPrice() << ", статус: " << order.getStatus() << '\n';
+                found = true;
+            }
+        }
+        if (!found) std::cout << "\nсовпадений не найдено\n";
+    }
+
+    void Application::sortOrders() {
+        std::cout << "\nсортировка заказов\n1. по id\n2. по фио клиента\n3. по стоимости\n";
+        int choice = readInt("выберите сортировку: ", 1, 3);
+        if (choice == 1) orders.sortBy([](const Order& a, const Order& b) { return a.getId() < b.getId(); });
+        else if (choice == 2) orders.sortBy([](const Order& a, const Order& b) { return a.getCustomer() < b.getCustomer(); });
+        else orders.sortBy([](const Order& a, const Order& b) { return a.getPrice() < b.getPrice(); });
+        OrderFile::save(ordersFile, orders);
+        showOrders();
+    }
+
+    void Application::filterOrders() const {
+        std::cout << "\nфильтрация заказов\n1. ожидают выдачи\n2. выданы\n3. возвращены\n";
+        int choice = readInt("выберите статус: ", 1, 3);
+        std::string status = choice == 1 ? "ожидает выдачи" : (choice == 2 ? "выдан" : "возвращен");
+        bool found = false;
+        for (const Order& order : orders.getAll()) {
+            if (order.getStatus() == status) {
+                std::cout << "id: " << order.getId() << " | клиент: " << order.getCustomer()
+                          << " | товар: " << order.getProduct() << " | статус: " << order.getStatus() << '\n';
+                found = true;
+            }
+        }
+        if (!found) std::cout << "\nзаказы с таким статусом отсутствуют\n";
+    }
+
+    void Application::issueOrder() {
+        int id = readInt("введите id заказа для выдачи: ", 1, 1000000000);
+        Order* order = orders.findById(id);
+        if (!order) { std::cout << "\nзаказ не найден\n"; return; }
+        if (order->getStatus() != "ожидает выдачи") {
+            std::cout << "\nэтот заказ нельзя выдать: текущий статус - " << order->getStatus() << "\n";
+            return;
+        }
+        if (readYesNo("подтвердить выдачу заказа?")) {
+            order->setStatus("выдан");
+            OrderFile::save(ordersFile, orders);
+            std::cout << "\nзаказ успешно выдан\n";
+        }
+    }
+
+    void Application::makeReport() const {
+        std::ofstream report(reportsFile.c_str(), std::ios::app);
+        if (!report.is_open()) throw FileException("не удалось открыть файл отчетов");
+        int total = static_cast<int>(orders.size());
+        int issued = 0, waiting = 0, returned = 0;
+        double sum = 0.0;
+        for (const Order& order : orders.getAll()) {
+            sum += order.getPrice();
+            if (order.getStatus() == "выдан") ++issued;
+            else if (order.getStatus() == "ожидает выдачи") ++waiting;
+            else if (order.getStatus() == "возвращен") ++returned;
+        }
+
+        std::cout << "\nотчет по деятельности пункта выдачи\n";
+        std::cout << "дата формирования: " << currentDateTime() << '\n'
+                  << "всего заказов: " << total << '\n'
+                  << "ожидают выдачи: " << waiting << '\n'
+                  << "выдано: " << issued << '\n'
+                  << "возвращено: " << returned << '\n'
+                  << "суммарная стоимость заказов: " << std::fixed << std::setprecision(2) << sum << '\n';
+
+        report << "отчет от " << currentDateTime() << '\n'
+               << "всего заказов: " << total << '\n'
+               << "ожидают выдачи: " << waiting << '\n'
+               << "выдано: " << issued << '\n'
+               << "возвращено: " << returned << '\n'
+               << "суммарная стоимость заказов: " << sum << "\n"
+               << "----------------------------------------\n";
+        if (!report.good()) throw FileException("ошибка записи отчета");
+    }
+
+    void Application::registerUser() {
+        std::cout << "\nрегистрация сотрудника\n";
+        std::string login = readLine("новый логин: ");
+        if (login.empty() || login.find('|') != std::string::npos) {
+            std::cout << "\nлогин не может быть пустым или содержать символ |\n"; return;
+        }
+        for (const std::shared_ptr<User>& user : users) {
+            if (user->getLogin() == login) { std::cout << "\nтакой логин уже существует\n"; return; }
+        }
+        std::string password = readLine("пароль: ");
+        if (password.size() < 4) { std::cout << "\nпароль должен содержать не менее 4 символов\n"; return; }
+        std::string name = cleanField(readLine("фио сотрудника: "));
+        std::cout << "1. оператор\n2. старший оператор\n";
+        int role = readInt("выберите роль: ", 1, 2);
+        if (role == 1)
+            users.push_back(std::shared_ptr<User>(new Operator(nextUserId(), login, hashPassword(password), name)));
+        else
+            users.push_back(std::shared_ptr<User>(new SeniorOperator(nextUserId(), login, hashPassword(password), name)));
+        saveUsers();
+        std::cout << "\nучетная запись создана\n";
+    }
+
+    void Application::showUsers() const {
+        std::cout << "\nсписок пользователей\n";
+        std::cout << std::left << std::setw(5) << "id" << "|"
+                  << std::setw(20) << "логин" << "|"
+                  << std::setw(25) << "фио" << "|роль\n";
+        std::cout << "-----+--------------------+-------------------------+-----------------\n";
+        for (const std::shared_ptr<User>& user : users) {
+            const Employee* employee = dynamic_cast<const Employee*>(user.get());
+            std::cout << std::left << std::setw(5) << user->getId() << "|"
+                      << std::setw(20) << user->getLogin() << "|"
+                      << std::setw(25) << (employee ? employee->getFullName() : "") << "|"
+                      << user->getRole() << '\n';
+        }
+    }
+
+    void Application::deleteUser() {
+        int id = readInt("введите id пользователя: ", 1, 1000000000);
+        for (std::vector<std::shared_ptr<User> >::iterator it = users.begin(); it != users.end(); ++it) {
+            if ((*it)->getId() == id) {
+                if ((*it)->getRole() == "administrator") {
+                    std::cout << "\nнельзя удалить учетную запись администратора\n"; return;
+                }
+                if (readYesNo("удалить пользователя?")) {
+                    users.erase(it);
+                    saveUsers();
+                    std::cout << "\nпользователь удален\n";
+                }
+                return;
+            }
+        }
+        std::cout << "\nпользователь не найден\n";
+    }
+
+    void Application::operatorMenu() {
+        bool exit = false;
+        while (!exit) {
+            std::cout << "\nменю оператора\n"
+                      << "1. просмотр заказов\n"
+                      << "2. добавление заказа\n"
+                      << "3. редактирование заказа\n"
+                      << "4. поиск заказа\n"
+                      << "5. сортировка заказов\n"
+                      << "6. фильтрация заказов\n"
+                      << "7. выдача заказа\n"
+                      << "8. отчет\n"
+                      << "0. выход из учетной записи\n";
+            int choice = readInt("выберите действие: ", 0, 8);
+            try {
+                switch (choice) {
+                case 1: showOrders(); break;
+                case 2: addOrder(); break;
+                case 3: editOrder(); break;
+                case 4: searchOrders(); break;
+                case 5: sortOrders(); break;
+                case 6: filterOrders(); break;
+                case 7: issueOrder(); break;
+                case 8: makeReport(); break;
+                case 0: exit = true; break;
+                }
+            } catch (const pvzException& error) { std::cout << "\nошибка: " << error.what() << '\n'; }
+            if (!exit) pauseConsole();
+        }
+    }
+
+    void Application::adminMenu() {
+        bool exit = false;
+        while (!exit) {
+            std::cout << "\nменю администратора\n"
+                      << "1. просмотр заказов\n"
+                      << "2. добавление заказа\n"
+                      << "3. редактирование заказа\n"
+                      << "4. удаление заказа\n"
+                      << "5. поиск заказа\n"
+                      << "6. сортировка заказов\n"
+                      << "7. фильтрация заказов\n"
+                      << "8. выдача заказа\n"
+                      << "9. отчет\n"
+                      << "10. регистрация сотрудника\n"
+                      << "11. просмотр пользователей\n"
+                      << "12. удаление пользователя\n"
+                      << "0. выход из учетной записи\n";
+            int choice = readInt("выберите действие: ", 0, 12);
+            try {
+                switch (choice) {
+                case 1: showOrders(); break;
+                case 2: addOrder(); break;
+                case 3: editOrder(); break;
+                case 4: deleteOrder(); break;
+                case 5: searchOrders(); break;
+                case 6: sortOrders(); break;
+                case 7: filterOrders(); break;
+                case 8: issueOrder(); break;
+                case 9: makeReport(); break;
+                case 10: registerUser(); break;
+                case 11: showUsers(); break;
+                case 12: deleteUser(); break;
+                case 0: exit = true; break;
+                }
+            } catch (const pvzException& error) { std::cout << "\nошибка: " << error.what() << '\n'; }
+            if (!exit) pauseConsole();
+        }
+    }
+
+    void Application::run() {
+        bool running = true;
+        while (running) {
+            std::cout << "\nсистема учета деятельности пункта выдачи заказов\n"
+                      << "1. авторизация\n"
+                      << "0. завершение работы\n";
+            int choice = readInt("выберите действие: ", 0, 1);
+            if (choice == 0) { running = false; continue; }
+
+            try {
+                if (authorize()) {
+                    if (currentUser->getRole() == "administrator") adminMenu();
+                    else operatorMenu();
+                }
+            } catch (const AuthorizationException& error) {
+                std::cout << "\n" << error.what() << "\n";
+                pauseConsole();
+            } catch (const pvzException& error) {
+                std::cout << "\nошибка: " << error.what() << "\n";
+                pauseConsole();
+            }
+            currentUser.reset();
+        }
+        std::cout << "\nработа программы завершена\n";
+    }
+}

@@ -1,0 +1,2 @@
+1|admin|eea96ab5ea65bb0c|главный администратор|administrator
+2|user|4228c671628ca359|Лакотко Николай Николаевитч|operator
