@@ -1,7 +1,7 @@
 {
     "Version": "1.2",
     "Data": {
-        "Source": "d:\\учебка\\кс игра\\pvz\\pvz\\order.h",
+        "Source": "d:\\учебка\\курсовые\\pvz\\pvz\\order.h",
         "ProvidedModule": "",
         "Includes": [
             "c:\\program files\\microsoft visual studio\\18\\community\\vc\\tools\\msvc\\14.51.36231\\include\\string",

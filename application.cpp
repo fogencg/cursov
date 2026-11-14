@@ -7,7 +7,52 @@
 #include <sstream>
 #include <algorithm>
 
+
+
 namespace pvz {
+
+    const std::vector<int> ORDER_WIDTHS = { 4, 30, 17, 17, 9, 14, 16 };
+    const std::vector<int> USER_WIDTHS = { 4, 16, 28, 15 };
+
+    std::string fitCell(const std::string& text, int width) {
+        if (static_cast<int>(text.size()) <= width) return text;
+        return text.substr(0, width - 3) + "...";
+    }
+
+    void printRow(const std::vector<std::string>& cells, const std::vector<int>& widths) {
+        for (std::size_t i = 0; i < widths.size(); ++i) {
+            std::cout << ' ' << std::left << std::setw(widths[i]) << fitCell(cells[i], widths[i]) << ' ';
+            if (i + 1 < widths.size()) std::cout << '|';
+        }
+        std::cout << '\n';
+    }
+
+    void printLine(const std::vector<int>& widths) {
+        for (std::size_t i = 0; i < widths.size(); ++i) {
+            std::cout << std::string(widths[i] + 2, '-');
+            if (i + 1 < widths.size()) std::cout << '+';
+        }
+        std::cout << '\n';
+    }
+
+    std::string priceText(double value) {
+        std::ostringstream out;
+        out << std::fixed << std::setprecision(2) << value;
+        return out.str();
+    }
+
+    void printOrdersHeader() {
+        printRow({ "id", "клиент", "телефон", "товар", "стоимость", "статус", "дата" }, ORDER_WIDTHS);
+        printLine(ORDER_WIDTHS);
+    }
+
+    void printOrderRow(const Order& order) {
+        printRow({ std::to_string(order.getId()), order.getCustomer(), order.getPhone(),
+                   order.getProduct(), priceText(order.getPrice()), order.getStatus(),
+                   order.getDateAdded() }, ORDER_WIDTHS);
+    }
+
+
     Application::Application()
         : usersFile("data/users.txt"), ordersFile("data/orders.txt"),
           reportsFile("data/reports.txt") {
@@ -94,24 +139,9 @@ namespace pvz {
 
     void Application::showOrders() const {
         std::cout << "\nсписок заказов\n";
-        std::cout << std::left << std::setw(5) << "id" << "|"
-                  << std::setw(20) << "клиент" << "|"
-                  << std::setw(15) << "телефон" << "|"
-                  << std::setw(20) << "товар" << "|"
-                  << std::setw(10) << "стоимость" << "|"
-                  << std::setw(18) << "статус" << "|"
-                  << "дата\n";
-        std::cout << "-----+--------------------+---------------+--------------------+----------+------------------+----------------\n";
-        for (const Order& order : orders.getAll()) {
-            std::cout << std::left << std::setw(5) << order.getId() << "|"
-                      << std::setw(20) << order.getCustomer().substr(0, 19) << "|"
-                      << std::setw(15) << order.getPhone().substr(0, 14) << "|"
-                      << std::setw(20) << order.getProduct().substr(0, 19) << "|"
-                      << std::setw(10) << std::fixed << std::setprecision(2) << order.getPrice() << "|"
-                      << std::setw(18) << order.getStatus().substr(0, 17) << "|"
-                      << order.getDateAdded() << '\n';
-        }
-        if (orders.empty()) std::cout << "заказов пока нет\n";
+        if (orders.empty()) { std::cout << "заказов пока нет\n"; return; }
+        printOrdersHeader();
+        for (const Order& order : orders.getAll()) printOrderRow(order);
     }
 
     void Application::addOrder() {
@@ -119,7 +149,7 @@ namespace pvz {
         std::string customer = cleanField(readLine("фио клиента: "));
         std::string phone = cleanField(readLine("номер телефона: "));
         std::string product = cleanField(readLine("наименование товара: "));
-        double price = readDouble("стоимость заказа: ", 0.0, 100000000.0);
+        double price = readDouble("стоимость заказа: ", 0.0, 999999.9);
         orders.add(Order(nextOrderId(), customer, phone, product, price, "ожидает выдачи", currentDateTime()));
         OrderFile::save(ordersFile, orders);
         std::cout << "\nзаказ успешно добавлен\n";
@@ -143,7 +173,7 @@ namespace pvz {
             if (choice == 1) order->setCustomer(cleanField(readLine("новое фио: ")));
             else if (choice == 2) order->setPhone(cleanField(readLine("новый телефон: ")));
             else if (choice == 3) order->setProduct(cleanField(readLine("новое наименование товара: ")));
-            else if (choice == 4) order->setPrice(readDouble("новая стоимость: ", 0.0, 100000000.0));
+            else if (choice == 4) order->setPrice(readDouble("новая стоимость: ", 0.0, 999999.9));
             else if (choice == 5) {
                 std::cout << "1. ожидает выдачи\n2. выдан\n3. возвращен\n";
                 int status = readInt("выберите статус: ", 1, 3);
@@ -176,9 +206,11 @@ namespace pvz {
             if (idText.str() == query || order.getCustomer().find(query) != std::string::npos ||
                 order.getPhone().find(query) != std::string::npos ||
                 order.getProduct().find(query) != std::string::npos) {
-                std::cout << "id: " << order.getId() << ", клиент: " << order.getCustomer()
-                          << ", телефон: " << order.getPhone() << ", товар: " << order.getProduct()
-                          << ", стоимость: " << order.getPrice() << ", статус: " << order.getStatus() << '\n';
+                std::string query = readLine("введите id, фио, телефон или товар для поиска: ");
+                if (query.empty()) { std::cout << "\nзапрос не может быть пустым\n"; return; }
+                found = true;
+                if (!found) printOrdersHeader();
+                printOrderRow(order);
                 found = true;
             }
         }
@@ -201,11 +233,9 @@ namespace pvz {
         std::string status = choice == 1 ? "ожидает выдачи" : (choice == 2 ? "выдан" : "возвращен");
         bool found = false;
         for (const Order& order : orders.getAll()) {
-            if (order.getStatus() == status) {
-                std::cout << "id: " << order.getId() << " | клиент: " << order.getCustomer()
-                          << " | товар: " << order.getProduct() << " | статус: " << order.getStatus() << '\n';
-                found = true;
-            }
+            if (!found) printOrdersHeader();
+            printOrderRow(order);
+            found = true;
         }
         if (!found) std::cout << "\nзаказы с таким статусом отсутствуют\n";
     }
@@ -280,16 +310,12 @@ namespace pvz {
 
     void Application::showUsers() const {
         std::cout << "\nсписок пользователей\n";
-        std::cout << std::left << std::setw(5) << "id" << "|"
-                  << std::setw(20) << "логин" << "|"
-                  << std::setw(25) << "фио" << "|роль\n";
-        std::cout << "-----+--------------------+-------------------------+-----------------\n";
+        printRow({ "id", "логин", "фио", "роль" }, USER_WIDTHS);
+        printLine(USER_WIDTHS);
         for (const std::shared_ptr<User>& user : users) {
             const Employee* employee = dynamic_cast<const Employee*>(user.get());
-            std::cout << std::left << std::setw(5) << user->getId() << "|"
-                      << std::setw(20) << user->getLogin() << "|"
-                      << std::setw(25) << (employee ? employee->getFullName() : "") << "|"
-                      << user->getRole() << '\n';
+            printRow({ std::to_string(user->getId()), user->getLogin(),
+                       employee ? employee->getFullName() : std::string(), user->getRole() }, USER_WIDTHS);
         }
     }
 

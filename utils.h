@@ -11,4 +11,5 @@ namespace pvz {
     std::string currentDateTime();
     std::string cleanField(const std::string& value);
     void clearConsole();
+    void printTableCell(const std::string& value, size_t width);
 }

@@ -6,8 +6,6 @@
 #include <cstdlib>
 
 namespace pvz {
-    // fnv-1a используется только как учебный пример хэширования паролей.
-    // для реальных систем следует применять argon2id, scrypt или bcrypt.
     std::string hashPassword(const std::string& password) {
         unsigned long long hash = 14695981039346656037ULL;
         for (unsigned char ch : password) {
@@ -100,5 +98,34 @@ namespace pvz {
 
     void clearConsole() {
         system("cls");
+    }
+
+
+
+    void printTableCell(const std::string& value, size_t width) {
+        size_t pos = 0;
+        size_t count = 0;
+
+        while (pos < value.size() && count < width) {
+            unsigned char ch = static_cast<unsigned char>(value[pos]);
+
+            size_t charSize = 1;
+
+            if ((ch & 0x80) == 0) charSize = 1;
+            else if ((ch & 0xE0) == 0xC0) charSize = 2;
+            else if ((ch & 0xF0) == 0xE0) charSize = 3;
+            else if ((ch & 0xF8) == 0xF0) charSize = 4;
+
+            if (pos + charSize > value.size()) break;
+
+            pos += charSize;
+            count++;
+        }
+
+        std::cout << value.substr(0, pos);
+
+        if (count < width) {
+            std::cout << std::string(width - count, ' ');
+        }
     }
 }

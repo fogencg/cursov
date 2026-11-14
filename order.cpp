@@ -1,4 +1,6 @@
 #include "order.h"
+#include <sstream>
+#include <iomanip>
 
 namespace pvz {
     Order::Order() : id(0), price(0.0), status("ожидает выдачи") {}
@@ -26,8 +28,10 @@ namespace pvz {
     bool Order::operator==(const Order& other) const { return id == other.id; }
 
     std::ostream& operator<<(std::ostream& out, const Order& order) {
+        std::ostringstream price;
+        price << std::fixed << std::setprecision(2) << order.price;
         out << order.id << '|' << order.customer << '|' << order.phone << '|'
-            << order.product << '|' << order.price << '|' << order.status << '|'
+            << order.product << '|' << price.str() << '|' << order.status << '|'
             << order.dateAdded;
         return out;
     }
