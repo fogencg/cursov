@@ -50,7 +50,7 @@ namespace pvz {
         std::unique_ptr<User> clone() const override;
     };
 
-    // четвертый уровень цепочки наследования: User -> Employee -> Operator -> SeniorOperator
+
     class SeniorOperator : public Operator {
     public:
         SeniorOperator(int id, const std::string& login, const std::string& passwordHash,

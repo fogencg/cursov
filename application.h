@@ -33,6 +33,7 @@ namespace pvz {
 
         void adminMenu();
         void operatorMenu();
+        void seniorOperatorMenu();
         void registerUser();
         void showUsers() const;
         void deleteUser();
