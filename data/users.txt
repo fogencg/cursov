@@ -2,3 +2,4 @@
 2|user|4228c671628ca359|Лакотко Николай Николаевитч|operator
 3|oper|25a277849576f0b4|Вежновец Влад Владимирович|operator
 4|opera|6a01eb49f91b39ef|Владлен Олег Владиславович|senior_operator
+5|qwerty|3eb459c7c3501ff9|Лакомка Карина Владимировна|senior_operator

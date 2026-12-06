@@ -156,36 +156,75 @@ namespace pvz {
         std::cout << "\nзаказ успешно добавлен\n";
     }
 
+
     void Application::editOrder() {
         int id = readInt("введите id заказа: ", 1, 1000000000);
         Order* order = orders.findById(id);
-        if (!order) { std::cout << "\nзаказ не найден\n"; return; }
+
+        if (!order) {
+            std::cout << "\nзаказ не найден\n";
+            return;
+        }
 
         while (true) {
-            std::cout << "\nредактирование заказа №" << id << "\n"
-                      << "1. изменить фио клиента\n"
-                      << "2. изменить телефон\n"
-                      << "3. изменить товар\n"
-                      << "4. изменить стоимость\n"
-                      << "5. изменить статус\n"
-                      << "0. завершить редактирование\n";
+            std::cout << "\n========== информация о заказе ==========\n"
+                << "id заказа: " << order->getId() << "\n"
+                << "фио клиента: " << order->getCustomer() << "\n"
+                << "телефон: " << order->getPhone() << "\n"
+                << "товар: " << order->getProduct() << "\n"
+                << "стоимость: " << order->getPrice() << "\n"
+                << "статус: " << order->getStatus() << "\n"
+                << "дата добавления: " << order->getDateAdded() << "\n"
+                << "==========================================\n";
+
+            std::cout << "\nменю редактирования заказа №" << id << "\n"
+                << "1. изменить фио клиента\n"
+                << "2. изменить телефон\n"
+                << "3. изменить товар\n"
+                << "4. изменить стоимость\n"
+                << "5. изменить статус\n"
+                << "0. завершить редактирование\n";
+
             int choice = readInt("выберите поле: ", 0, 5);
-            if (choice == 0) break;
-            if (choice == 1) order->setCustomer(cleanField(readLine("новое фио: ")));
-            else if (choice == 2) order->setPhone(cleanField(readLine("новый телефон: ")));
-            else if (choice == 3) order->setProduct(cleanField(readLine("новое наименование товара: ")));
-            else if (choice == 4) order->setPrice(readDouble("новая стоимость: ", 0.0, 999999.9));
+
+            if (choice == 0) {
+                break;
+            }
+            else if (choice == 1) {
+                order->setCustomer(cleanField(readLine("новое фио: ")));
+            }
+            else if (choice == 2) {
+                order->setPhone(cleanField(readLine("новый телефон: ")));
+            }
+            else if (choice == 3) {
+                order->setProduct(cleanField(readLine("новое наименование товара: ")));
+            }
+            else if (choice == 4) {
+                order->setPrice(readDouble("новая стоимость: ", 0.0, 999999.9));
+            }
             else if (choice == 5) {
-                std::cout << "1. ожидает выдачи\n2. выдан\n3. возвращен\n";
+                std::cout << "1. ожидает выдачи\n"
+                    << "2. выдан\n"
+                    << "3. возвращен\n";
+
                 int status = readInt("выберите статус: ", 1, 3);
-                if (status == 1) order->setStatus("ожидает выдачи");
-                else if (status == 2) order->setStatus("выдан");
-                else order->setStatus("возвращен");
+
+                if (status == 1) {
+                    order->setStatus("ожидает выдачи");
+                }
+                else if (status == 2) {
+                    order->setStatus("выдан");
+                }
+                else {
+                    order->setStatus("возвращен");
+                }
             }
         }
+
         OrderFile::save(ordersFile, orders);
         std::cout << "\nизменения сохранены\n";
     }
+
 
     void Application::deleteOrder() {
         int id = readInt("введите id заказа для удаления: ", 1, 1000000000);
@@ -199,25 +238,40 @@ namespace pvz {
         }
     }
 
+
     void Application::searchOrders() const {
         std::string query = readLine("введите id, фио, телефон или товар для поиска: ");
+
+        if (query.empty()) {
+            std::cout << "\nзапрос не может быть пустым\n";
+            return;
+        }
+
         bool found = false;
+
         for (const Order& order : orders.getAll()) {
             std::ostringstream idText;
             idText << order.getId();
-            if (idText.str() == query || order.getCustomer().find(query) != std::string::npos ||
+
+            if (idText.str() == query ||
+                order.getCustomer().find(query) != std::string::npos ||
                 order.getPhone().find(query) != std::string::npos ||
                 order.getProduct().find(query) != std::string::npos) {
-                std::string query = readLine("введите id, фио, телефон или товар для поиска: ");
-                if (query.empty()) { std::cout << "\nзапрос не может быть пустым\n"; return; }
-                found = true;
-                if (!found) printOrdersHeader();
+
+                if (!found) {
+                    printOrdersHeader();
+                }
+
                 printOrderRow(order);
                 found = true;
             }
         }
-        if (!found) std::cout << "\nсовпадений не найдено\n";
+
+        if (!found) {
+            std::cout << "\nсовпадений не найдено\n";
+        }
     }
+
 
     void Application::sortOrders() {
         std::cout << "\nсортировка заказов\n"
@@ -343,58 +397,130 @@ namespace pvz {
         }
     }
 
+
     void Application::makeReport() const {
-        int total = static_cast<int>(orders.size());
+        int total = 0;
         int issued = 0;
-        int waiting = 0;
         int returned = 0;
+
         double sum = 0.0;
+        double average = 0.0;
+
+        const Order* mostExpensive = nullptr;
+
+        std::ostringstream out;
+        out << std::fixed << std::setprecision(2);
 
         for (const Order& order : orders.getAll()) {
+            if (order.getStatus() != "выдан" &&
+                order.getStatus() != "возвращен") {
+                continue;
+            }
+
+            ++total;
             sum += order.getPrice();
 
             if (order.getStatus() == "выдан") {
                 ++issued;
             }
-            else if (order.getStatus() == "ожидает выдачи") {
-                ++waiting;
-            }
-            else if (order.getStatus() == "возвращен") {
+            else {
                 ++returned;
+            }
+
+            if (mostExpensive == nullptr ||
+                order.getPrice() > mostExpensive->getPrice()) {
+                mostExpensive = &order;
             }
         }
 
+        if (total > 0) {
+            average = sum / total;
+        }
+
+        double issuedPercent = total > 0 ? issued * 100.0 / total : 0.0;
+        double returnedPercent = total > 0 ? returned * 100.0 / total : 0.0;
+
         std::string reportDate = currentDateTime();
-        std::ostringstream out;
+
+        const std::string line(65, '=');
+        const std::string separator(65, '-');
 
         out << "\n";
-        out << "============================================================\n";
-        out << "                  отчет по деятельности пвз\n";
-        out << "============================================================\n";
+        out << line << "\n";
+        out << "                 отчет по деятельности пвз\n";
+        out << line << "\n";
+        out << "дата формирования: " << reportDate << "\n";
+        out << separator << "\n\n";
 
-        out << " дата формирования: " << reportDate << "\n";
-        out << "------------------------------------------------------------\n";
+        // общая статистика
+        out << "  общая статистика\n";
+        out << separator << "\n";
 
-        out << " показатель                    | значение\n";
-        out << "------------------------------------------------------------\n";
+        out << "  завершенных заказов:       " << total << "\n";
+        out << "  общая стоимость:           " << sum << "\n";
+        out << "  средняя стоимость заказа:  " << average << "\n\n";
 
-        out << " всего заказов                 | " << total << "\n";
-        out << " ожидают выдачи                | " << waiting << "\n";
-        out << " выдано                        | " << issued << "\n";
-        out << " возвращено                    | " << returned << "\n";
+        // статистика по статусам
+        out << "  статистика по статусам\n";
+        out << separator << "\n";
 
-        out << "------------------------------------------------------------\n";
+        out << "  выдано:       " << issued
+            << " заказ(ов)  |  " << issuedPercent << "%\n";
 
-        out << " суммарная стоимость заказов   | "
-            << std::fixed << std::setprecision(2) << sum << "\n";
+        out << "  возвращено:   " << returned
+            << " заказ(ов)  |  " << returnedPercent << "%\n\n";
 
-        out << "============================================================\n";
+        // самый дорогой заказ
+        out << "  самый дорогой заказ\n";
+        out << separator << "\n";
+
+        if (mostExpensive != nullptr) {
+            out << "  номер заказа:  #" << mostExpensive->getId() << "\n";
+            out << "  клиент:        " << mostExpensive->getCustomer() << "\n";
+            out << "  товар:         " << mostExpensive->getProduct() << "\n";
+            out << "  стоимость:     " << mostExpensive->getPrice() << "\n";
+        }
+        else {
+            out << "  завершенные заказы отсутствуют\n";
+        }
+
+        out << "\n";
+
+        // подробная информация о заказах
+        out << "  список завершенных заказов\n";
+        out << separator << "\n";
+
+        if (total == 0) {
+            out << "  нет заказов для отображения\n";
+        }
+        else {
+            int number = 1;
+
+            for (const Order& order : orders.getAll()) {
+                if (order.getStatus() != "выдан" &&
+                    order.getStatus() != "возвращен") {
+                    continue;
+                }
+
+                out << "\n";
+                out << "  заказ №" << number++ << "\n";
+                out << "  клиент:      " << order.getCustomer() << "\n";
+                out << "  телефон:     " << order.getPhone() << "\n";
+                out << "  товар:       " << order.getProduct() << "\n";
+                out << "  стоимость:   " << order.getPrice() << "\n";
+                out << "  статус:      " << order.getStatus() << "\n";
+                out << "  дата:        " << order.getDateAdded() << "\n";
+                out << separator << "\n";
+            }
+        }
+
+        out << "\n";
+
 
         std::string reportText = out.str();
 
-  
-        std::cout << reportText;
 
+        std::cout << reportText;
 
         std::ofstream report(reportsFile.c_str(), std::ios::app);
 
@@ -402,13 +528,13 @@ namespace pvz {
             throw FileException("не удалось открыть файл отчетов");
         }
 
-        // записываем отчет в файл
         report << reportText << "\n";
 
         if (!report.good()) {
             throw FileException("ошибка записи отчета");
         }
     }
+
 
     void Application::registerUser() {
         std::cout << "\nрегистрация сотрудника\n";
@@ -473,7 +599,7 @@ namespace pvz {
                       << "6. фильтрация заказов\n"
                       << "7. выдача заказа\n"
                       << "0. выход из учетной записи\n";
-            int choice = readInt("выберите действие: ", 0, 8);
+            int choice = readInt("выберите действие: ", 0, 7);
             try {
                 switch (choice) {
                 case 1: showOrders(); break;
